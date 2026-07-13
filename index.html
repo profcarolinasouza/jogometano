@@ -9,14 +9,31 @@
     <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
     
     <!-- Bibliotecas de Rastreamento de Mão (MediaPipe) -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 
     <style>
         body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background-color: #000; }
-        #canvas-container { position: absolute; width: 100%; height: 100%; z-index: 1; }
-        video { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: 0; transform: scaleX(-1); }
         
+        /* Vídeo nativo fixado no fundo */
+        video { 
+            position: absolute; 
+            width: 100vw; 
+            height: 100vh; 
+            object-fit: cover; 
+            z-index: 0; 
+            transform: scaleX(-1); 
+        }
+
+        /* Container da cena 3D sobreposto ao vídeo */
+        #canvas-container { 
+            position: absolute; 
+            width: 100vw; 
+            height: 100vh; 
+            z-index: 1; 
+            pointer-events: none; 
+        }
+        
+        /* Interface Superior (HUD) */
         #hud-jogo {
             position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
             background: rgba(20, 20, 20, 0.85); color: white; padding: 12px 25px;
@@ -26,6 +43,7 @@
         h2 { margin: 0 0 5px 0; font-size: 18px; color: #00cbc6; }
         p { margin: 0; font-size: 13px; color: #bbb; }
 
+        /* Painel Inferior de Controles */
         #painel-controles {
             position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
             z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 15px;
@@ -35,6 +53,7 @@
         .ajuste-container {
             display: flex; justify-content: space-between; width: 100%; background: rgba(0,0,0,0.75);
             padding: 8px; border-radius: 12px; border: 1px solid #333;
+            pointer-events: auto; /* Reativa cliques */
         }
 
         .controle-bloco { display: flex; flex-direction: column; align-items: center; color: white; width: 22%; }
@@ -52,17 +71,23 @@
             background: #218c74; color: white; border: none; padding: 12px 35px;
             font-size: 16px; font-weight: bold; border-radius: 25px; cursor: pointer;
             box-shadow: 0 4px 10px rgba(0,0,0,0.3); width: 80%;
+            pointer-events: auto;
         }
 
+        /* Popup de Feedback */
         #feedback-popup {
             position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%) scale(0.5);
             padding: 20px 30px; border-radius: 15px; color: white; font-weight: bold; text-align: center;
             z-index: 20; display: none; box-shadow: 0 10px 25px rgba(0,0,0,0.5); font-size: 18px;
             transition: transform 0.3s ease;
+            width: 80%; max-width: 400px;
         }
     </style>
 </head>
 <body>
+
+    <!-- Câmera Nativa -->
+    <video id="webcam" autoplay playsinline muted></video>
 
     <div id="hud-jogo">
         <h2>Multiplicador de Moléculas AR</h2>
@@ -108,15 +133,13 @@
         </div>
         <button id="btn-verificar" onclick="verificarGabarito()">Verificar Balanceamento</button>
     </div>
-    
-    <video id="webcam" autoplay playsinline></video>
 
     <div id="canvas-container">
-        <a-scene embedded vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+        <a-scene embedded vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false" renderer="alpha: true; colorManagement: true;">
             <a-camera position="0 0 0" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera>
 
-            <a-light type="ambient" intensity="0.8"></a-light>
-            <a-light type="directional" position="2 4 3" intensity="1.0"></a-light>
+            <a-light type="ambient" intensity="0.9"></a-light>
+            <a-light type="directional" position="1 3 2" intensity="0.8"></a-light>
 
             <!-- FILTRO DE REALIDADE AUMENTADA -->
             <a-entity id="filtro-reacao" position="0 0 -2.5" scale="0.38 0.38 0.38" visible="false">
@@ -156,7 +179,7 @@
         let coeficientes = [1, 1, 1, 1];
         const gabarito = [1, 2, 1, 2];
 
-        // Modelos geométricos das moléculas em strings HTML prontas para injeção limpa
+        // Modelos geométricos das moléculas
         const templates = {
             ch4: `<a-entity class="molecule" rotation="15 35 10">
                     <a-sphere radius="0.14" color="#1A1A1A" material="roughness: 0.2;"></a-sphere>
@@ -187,25 +210,22 @@
                   </a-entity>`
         };
 
-        // Renderiza as moléculas na tela distribuindo o empilhamento no eixo Y (vertical)
+        // Renderiza as moléculas distribuindo-as verticalmente
         function renderizarMoleculas() {
             const IDs = ['grupo-ch4', 'grupo-o2', 'grupo-co2', 'grupo-h2o'];
             const keys = ['ch4', 'o2', 'co2', 'h2o'];
 
             IDs.forEach((id, idx) => {
                 const conteiner = document.getElementById(id);
-                conteiner.innerHTML = ''; // Limpa as instâncias anteriores
+                if (!conteiner) return;
+                conteiner.innerHTML = ''; 
 
                 let qtd = coeficientes[idx];
                 for (let i = 0; i < qtd; i++) {
-                    // Cria uma sub-entidade para encapsular cada molécula
                     let wrapper = document.createElement('a-entity');
-                    
-                    // Empilha as moléculas verticalmente no eixo Y mudando o espaçamento por índice
-                    let desvioY = (i - (qtd - 1) / 2) * 0.45;
+                    let desvioY = (i - (qtd - 1) / 2) * 0.70;
                     wrapper.setAttribute('position', `0 ${desvioY} 0`);
                     wrapper.innerHTML = templates[keys[idx]];
-                    
                     conteiner.appendChild(wrapper);
                 }
             });
@@ -213,10 +233,10 @@
 
         function alterar(index, valor) {
             let novoValor = coeficientes[index] + valor;
-            if (novoValor >= 1 && novoValor <= 4) { // Limite de 4 para não sobrecarregar a tela
+            if (novoValor >= 1 && novoValor <= 4) { 
                 coeficientes[index] = novoValor;
                 document.getElementById(`c${index}`).innerText = novoValor;
-                renderizarMoleculas(); // Atualização visual 3D em tempo real
+                renderizarMoleculas(); 
             }
         }
 
@@ -234,17 +254,27 @@
                 popup.innerHTML = "❌ AINDA NÃO...<br><span style='font-size:14px; font-weight:normal;'>Dica: Conte o total de esferas vermelhas (O) e brancas (H) de cada lado da seta e iguale-as!</span>";
                 popup.style.transform = "translate(-50%, -50%) scale(1)";
             }
+            
+            // Correção unificada do Pop-up (Esconde em 3 segundos)
             setTimeout(() => {
                 popup.style.transform = "translate(-50%, -50%) scale(0.5)";
                 popup.style.display = 'none';
             }, 3000);
         }
-        }
 
-        // Executa a primeira renderização ao carregar a página
-        window.onload = renderizarMoleculas;
+        window.onload = () => {
+            renderizarMoleculas();
+            
+            // Configura transparência da cena A-Frame
+            const sceneEl = document.querySelector('a-scene');
+            if (sceneEl) {
+                sceneEl.addEventListener('render-target-loaded', () => {
+                    sceneEl.renderer.setClearColor(0x000000, 0);
+                });
+            }
+        };
 
-        // --- RASTREAMENTO DA MÃO (MediaPipe) ---
+        // --- CÂMERA E MEDIAPIPE NATIVOS (RESOLVIDO) ---
         const videoElement = document.getElementById('webcam');
         const filtroReacao = document.getElementById('filtro-reacao');
 
@@ -255,22 +285,44 @@
         hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
         hands.onResults(onResults);
 
-        const camera = new Camera(videoElement, {
-            onFrame: async () => { await hands.send({image: videoElement}); },
-            width: 1280, height: 720
-        });
-        camera.start();
+        // Inicialização limpa e compatível usando APIs nativas do navegador
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia({
+                video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }
+            })
+            .then(function(stream) {
+                videoElement.srcObject = stream;
+                videoElement.play();
+                
+                function processarFrame() {
+                    if (!videoElement.paused && !videoElement.ended) {
+                        hands.send({ image: videoElement }).then(() => {
+                            requestAnimationFrame(processarFrame);
+                        }).catch(() => {
+                            requestAnimationFrame(processarFrame);
+                        });
+                    } else {
+                        requestAnimationFrame(processarFrame);
+                    }
+                }
+                
+                videoElement.onloadedmetadata = () => {
+                    processarFrame();
+                };
+            })
+            .catch(function(err) {
+                console.error("Não foi possível acessar a câmera: ", err);
+                alert("Erro ao acessar a câmera. Certifique-se de dar as permissões necessárias.");
+            });
+        }
 
         function onResults(results) {
-            const sceneEl = document.querySelector('a-scene');
-            if (sceneEl && sceneEl.renderer) { sceneEl.renderer.setClearColor(0x000000, 0); }
-
             if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
                 const landmarks = results.multiHandLandmarks[0];
                 const isHandOpen = landmarks[8].y < landmarks[6].y && landmarks[12].y < landmarks[10].y && landmarks[16].y < landmarks[14].y && landmarks[20].y < landmarks[18].y;
 
                 if (isHandOpen) {
-                    const handX = (landmarks[9].x - 0.5) * 2.5; 
+                    const handX = (landmarks[9].x - 0.5) * -2.5; // Espelhamento corrigido
                     const handY = (landmarks[9].y - 0.5) * -2.5;
                     filtroReacao.setAttribute('position', `${handX} ${handY} -2.5`);
                     filtroReacao.setAttribute('visible', 'true');
