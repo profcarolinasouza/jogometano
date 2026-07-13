@@ -233,11 +233,12 @@
                 popup.style.backgroundColor = "rgba(231, 76, 60, 0.95)";
                 popup.innerHTML = "❌ AINDA NÃO...<br><span style='font-size:14px; font-weight:normal;'>Dica: Conte o total de esferas vermelhas (O) e brancas (H) de cada lado da seta e iguale-as!</span>";
                 popup.style.transform = "translate(-50%, -50%) scale(1)";
-                setTimeout(() => {
-                    popup.style.transform = "translate(-50%, -50%) scale(0.5)";
-                    popup.style.display = 'none';
-                }, 4000);
             }
+            setTimeout(() => {
+                popup.style.transform = "translate(-50%, -50%) scale(0.5)";
+                popup.style.display = 'none';
+            }, 3000);
+        }
         }
 
         // Executa a primeira renderização ao carregar a página
